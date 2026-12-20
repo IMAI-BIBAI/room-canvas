@@ -29,7 +29,7 @@ const guideSteps = {
   view: {title:'3Dで確かめる',steps:['上の「3D」を押して、置いた家具を立体で見ます。']},
   walk: {title:'室内を歩く（人の目線）',steps:['右下の「室内を歩く」を押します。','W キー（または ↑ キー）を押して前に進みます。スマートフォンでは、左下の丸い操作盤を指で上に動かします。','画面をドラッグ（スマートフォンではスワイプ）して、周りを見回します。']},
   back: {title:'元の画面に戻る',steps:['右下の「俯瞰に戻る」を押して、部屋全体の表示に戻ります。','上の「2D」を押して、編集の画面に戻ります。']},
-  done: {title:'完了',steps:['おつかれさまでした。これでチュートリアルは終わりです。','家具付きの「見学用の部屋」も、同じように歩いてみられます。']},
+  done: {title:'完了',steps:['おつかれさまでした。これでチュートリアルは終わりです。','「作った部屋を歩く」で、いま作った部屋をもう一度人の目線で歩けます。家具付きの「見学用の部屋」も歩いてみられます。']},
 } as const;
 type GuideStep = keyof typeof guideSteps;
 const guideOrder: GuideStep[] = ['create','resize','window','add','rotate','view','walk','back'];
@@ -136,6 +136,9 @@ export function App() {
   const [measureId,setMeasureId]=useState('');
   const credits=useRef<HTMLDialogElement>(null);
   const [view,setView]=useState<'2d'|'3d'>('2d');
+  // 完了画面の「作った部屋をもう一度歩く」から3Dを開いたときだけ、歩く画面で始める。2Dに戻ったら元に戻す。
+  const [walkAgain,setWalkAgain]=useState(false);
+  useEffect(()=>{if(view==='2d')setWalkAgain(false);},[view]);
   // 歩く手順は、前に進んで見回したら「元の画面に戻る」へ。戻る手順は、2Dに戻ったら完了へ。
   useEffect(()=>{
     if(guide==='walk'&&walking&&walkProgress.moved&&walkProgress.looked)setGuide('back');
@@ -356,6 +359,12 @@ export function App() {
       <div className="guide-actions">
       {guide==='done'?<>
         <button className="soft" onClick={()=>{
+          setWalkAgain(true);
+          setView('3d');
+          setMobile('canvas');
+          setGuide(null);
+        }}>作った部屋を歩く</button>
+        <button className="soft" onClick={()=>{
           setTour(createTutorialRoom());
           setView('3d');
           setMobile('canvas');
@@ -429,7 +438,7 @@ export function App() {
           <span className="theme-mobile">{themeToggle}</span>
           {!inspector&&<Tool guideTarget={guide==='resize'||guide==='window'||guide==='rotate'} label="設定パネルを開く" onClick={()=>setInspector(true)}><ChevronLeft size={17}/></Tool>}
         </div>
-        <div className="paper">{view==='3d'?<Suspense fallback={<div className="viewer-message" role="status">3Dを読み込み中です。</div>}><Viewer3D key={tour?.id??plan.id} startWalking={!!tour} theme={theme} plan={tour??plan} registerCapture={setCapture}
+        <div className="paper">{view==='3d'?<Suspense fallback={<div className="viewer-message" role="status">3Dを読み込み中です。</div>}><Viewer3D key={(tour?.id??plan.id)+(walkAgain?':walk':'')} startWalking={!!tour||walkAgain} theme={theme} plan={tour??plan} registerCapture={setCapture}
           guide={tour?null:viewerGuide} onWalkChange={tour?undefined:onWalkChange} onWalkProgress={tour?undefined:setWalkProgress}/></Suspense>:<>
           <EditorCanvas theme={theme} plan={plan} selected={item?.id??null} select={setSelected} move={(id,point)=>changeItem(id,point)} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan} panTool={panTool} fitRevision={fitRevision} warnings={new Set([...overlaps,...wallConflicts])} gap={gap} roomId={activeRoom.id} selectRoom={selectRoom} wallId={wallId} selectWall={id=>{setSelected(null);setWallId(id);}} guideWallId={guideWallId}/>
           <div className="floating tools-left"><Tool label="選択" active={!panTool} onClick={()=>setPanTool(false)}><MousePointer2 size={17}/></Tool><Tool label="キャンバスを移動" active={panTool} onClick={()=>setPanTool(true)}><Hand size={17}/></Tool></div>

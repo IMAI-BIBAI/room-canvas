@@ -1,4 +1,4 @@
-import { detectOverlaps, footprint, furnitureGap } from '../src/geometry';
+import { detectOverlaps, footprint, furnitureGap, overlaps } from '../src/geometry';
 import { describe, expect, it } from 'vitest';
 import { area, catalog, dimensions, furniture, newPlan, parsePlan, rotation, snapPoint, vertices } from '../src/model';
 
@@ -157,7 +157,7 @@ describe('interior movement and material data',()=>{
   });
 });
 
-import { contentBounds } from '../src/floorplan';
+import { contentBounds, pointInside, pointOnWall, roomsOf } from '../src/floorplan';
 import { createTutorialRoom } from '../src/tutorialRoom';
 
 describe('検査・表示範囲・壁材の修正',()=>{
@@ -187,5 +187,29 @@ describe('検査・表示範囲・壁材の修正',()=>{
     const tour=createTutorialRoom();
     expect(tour.openings).toHaveLength(6);
     expect(missingOpenings(tour)).toHaveLength(0);
+  });
+  it('見学用の部屋で家具が重ならず、部屋からはみ出さず、ドアの開く範囲にも置かれない',()=>{
+    const tour=createTutorialRoom();
+    // ラグは他の家具の下に敷くものなので、重なりの確認から外す。
+    const solid=tour.items.filter(item=>item.catalogId!=='rug');
+    for(let i=0;i<solid.length;i++)for(let j=i+1;j<solid.length;j++)
+      expect(overlaps(footprint(solid[i]),footprint(solid[j])),solid[i].catalogId+' と '+solid[j].catalogId).toBe(false);
+    const rooms=roomsOf(tour);
+    for(const item of tour.items)
+      expect(footprint(item).every(point=>rooms.some(room=>pointInside(point,room.vertices))),item.catalogId).toBe(true);
+    // ドアの開く範囲（扇形）の中の点を細かく取り、どの家具の範囲にも入らないことを確かめる。
+    const walls=wallsOf(tour);
+    for(const door of (tour.openings??[]).filter(opening=>opening.type==='door')){
+      const wall=walls.find(item=>item.id===door.wallId)!;
+      const a=pointOnWall(wall,door.offset),b=pointOnWall(wall,door.offset+door.width);
+      const hinge=door.hinge==='start'?a:b,tip=door.hinge==='start'?b:a;
+      const x=tip.x-hinge.x,y=tip.y-hinge.y;
+      const angle=(door.swing==='left'?-1:1)*(door.hinge==='start'?1:-1)*Math.PI/2;
+      for(let r=.1;r<=1;r+=.1)for(let k=0;k<=16;k++){
+        const t=angle*k/16;
+        const point={x:hinge.x+r*(x*Math.cos(t)-y*Math.sin(t)),y:hinge.y+r*(x*Math.sin(t)+y*Math.cos(t))};
+        for(const item of solid)expect(pointInside(point,footprint(item)),item.catalogId+' がドアに当たる').toBe(false);
+      }
+    }
   });
 });
