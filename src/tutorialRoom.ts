@@ -1,0 +1,51 @@
+import { getCatalog } from './catalog';
+import { rectangle, wallsOf, type Opening, type Room } from './floorplan';
+import { furniture, newId, newPlan, type Plan, type Point } from './model';
+
+export function createTutorialRoom(): Plan {
+  const plan=newPlan();
+  const room=(name:string,x:number,y:number,width:number,depth:number):Room=>({
+    ...plan.room,id:newId(),name,vertices:rectangle(x,y,width,depth),floorMaterial:'oak',
+  });
+  const opening=(type:Opening['type'],wallId:string,offset:number,width:number):Opening=>({
+    id:newId(),wallId,type,offset,width,height:type==='door'?2100:1250,
+    sill:type==='door'?0:850,hinge:'start',swing:'left',
+  });
+  // 壁のIDの書式に頼らず、両端の座標から壁を探す。
+  const same=(a:Point,b:Point)=>a.x===b.x&&a.y===b.y;
+  const wallAt=(layout:Plan,a:Point,b:Point)=>{
+    const wall=wallsOf(layout).find(item=>same(item.start,a)&&same(item.end,b)||same(item.start,b)&&same(item.end,a));
+    if(!wall)throw Error('見学用の部屋の壁が見つかりません。');
+    return wall.id;
+  };
+  const pieces:Array<[string,number,number,number]>=[
+    ['sofa-large',1150,3340,90],['coffee',2100,3330,90],['tv',3040,3380,270],
+    ['rug',2000,3450,90],['plant',590,4890,0],['floor-light',570,2020,0],
+    ['dining',3260,1160,0],['chair',2690,1850,0],['chair',3790,1850,0],
+    ['work-console',2250,390,0],['cabinet',1190,390,0],['fridge',390,390,0],
+    ['double-bed',6500,1180,0],['nightstand',5480,450,0],['dresser',6780,2460,0],
+    ['single-bed',6780,3900,0],['desk',6590,5030,0],['chair',6590,4380,180],
+  ];
+  const layout:Plan={
+    ...plan,
+    name:'見学用の部屋',
+    room:room('リビング・ダイニングキッチン',0,0,5100,5500),
+    rooms:[
+      room('寝室',5100,0,2500,2750),
+      room('個室',5100,2750,2500,2750),
+    ],
+    items:pieces.map(([id,x,y,rotation])=>({...furniture(getCatalog(id)!,{x,y}),rotation})),
+  };
+  const wall=(x1:number,y1:number,x2:number,y2:number)=>wallAt(layout,{x:x1,y:y1},{x:x2,y:y2});
+  return {
+    ...layout,
+    openings:[
+      opening('door',wall(5100,0,5100,2750),1130,1150),
+      opening('door',wall(5100,2750,5100,5500),1025,1150),
+      opening('window',wall(0,0,0,5500),900,1150),
+      opening('window',wall(0,5500,5100,5500),1500,2050),
+      opening('window',wall(5100,0,7600,0),600,1500),
+      opening('window',wall(7600,2750,7600,5500),750,1450),
+    ],
+  };
+}
