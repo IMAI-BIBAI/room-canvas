@@ -210,16 +210,30 @@ h1,h2,h3,p{margin:0}
 .tutorial-dialog p{line-height:1.7}
 .tutorial-dialog details{margin-top:14px}
 .tutorial-dialog summary{cursor:pointer;color:var(--muted);font-size:13px}
-.guide-banner{position:fixed;z-index:20;right:12px;bottom:38px;width:min(390px,calc(100vw - 24px));display:flex;align-items:center;gap:10px;padding:12px;border:2px solid #bd420b;border-radius:12px;background:#fff9eb;color:#381b0d;box-shadow:0 4px 18px #20100933;pointer-events:none}
-.guide-banner p{display:flex;align-items:baseline;gap:8px;margin:0;font-size:13px}
-.guide-banner strong,.guide-banner button{white-space:nowrap}
-.guide-banner button{margin-left:auto;pointer-events:auto}
+/* チュートリアルの案内：手順名・進み具合・することの番号付きリスト */
+.guide-banner{position:fixed;z-index:20;right:12px;bottom:38px;width:min(420px,calc(100vw - 24px));display:grid;gap:10px;padding:14px 16px;border:2px solid #bd420b;border-radius:14px;background:#fff9eb;color:#381b0d;box-shadow:0 6px 22px #20100940;pointer-events:none}
+.guide-body{display:grid;gap:8px;outline:none}
+.guide-head{display:flex;align-items:baseline;gap:10px}
+.guide-count{flex:none;padding:2px 8px;border-radius:999px;background:#bd420b;color:#fff;font-size:12px;font-weight:700}
+.guide-head strong{font-size:17px;line-height:1.3}
+.guide-progress{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:0;padding:0;list-style:none}
+.guide-progress li{height:6px;border-radius:3px;background:#ecd8c4}
+.guide-progress li[data-state=done]{background:#d9894f}
+.guide-progress li[data-state=current]{background:#bd420b}
+.guide-steps{display:grid;gap:5px;margin:0;padding-left:1.4em;font-size:14px;line-height:1.55}
+.guide-steps li::marker{font-weight:700;color:#bd420b}
+.guide-note{margin:0;font-size:12.5px;color:#6b3a1f}
+.guide-note strong{color:#381b0d}
+.guide-banner button{white-space:nowrap;pointer-events:auto}
+.guide-banner button[data-guide-target]{padding-right:30px}
 [data-guide-target]{position:relative;outline:4px solid #df003f;outline-offset:2px;box-shadow:0 0 0 8px #ffdf36;animation:guide-pulse 1.35s ease-in-out infinite}
 [data-guide-target]::after{content:'➜' / '';position:absolute;z-index:5;top:0;right:0;display:grid;place-items:center;width:38px;height:38px;border:3px solid #ffdf36;border-radius:50%;background:#c60038;color:white;font-size:25px;line-height:1;transform:translate(42%,-42%) rotate(135deg);pointer-events:none}
 .catalog-card[data-guide-target]::after,.inspector [data-guide-target]::after{transform:translate(12%,-25%) rotate(135deg)}
 @keyframes guide-pulse{50%{box-shadow:0 0 0 5px #ffdf36,0 0 16px 10px #ff174f80}}
 @media(prefers-reduced-motion:reduce){[data-guide-target]{animation:none}}
-@media(max-width:767px){.guide-banner{bottom:84px}.mobile-tabs [data-guide-target]::after{right:14px}}
+/* 3Dでは家具ライブラリが使えないので、右下の操作ボタンと設定を隠さないよう左下に出す */
+.guide-banner[data-view="3d"]{left:12px;right:auto}
+@media(max-width:767px){.guide-banner{bottom:84px}.guide-banner[data-view="3d"]{bottom:210px}.mobile-tabs [data-guide-target]::after{right:14px}}
 
 :root[data-theme=dark]{color-scheme:dark}
 :root[data-theme=dark] .home-hero{background:var(--paper);border:1px solid var(--border)}
@@ -234,7 +248,7 @@ button:disabled{opacity:.55}
  .theme-mobile{display:flex}
 }
 
-.guide-actions{display:grid;justify-items:end;gap:6px}
+.guide-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px}
 .editor[data-tour=true]{grid-template-rows:58px minmax(0,1fr) auto 39px}
 .tour-bar{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 12px;background:var(--paper);border-top:1px solid var(--border)}
 @media(max-width:767px){

@@ -46,7 +46,11 @@ export function FurnitureDrawing({ item, selected, warning, theme }: {item:Item;
       <Rect x={-w*.4} y={-d*.42} width={w*.8} height={d*.22} cornerRadius={w*.065} fill="#F8FAFC" stroke={stroke} strokeWidth={border*.5}/>
       <Rect x={-w*.43} y={-d*.14} width={w*.86} height={d*.57} cornerRadius={w*.055} fill="#C9D5E4" opacity={.7}/>
     </>}
-    {shape==='chair' && <Rect x={-w*.38} y={-d*.16} width={w*.76} height={d*.51} cornerRadius={w*.1} fill="#ffffff50" stroke={stroke} strokeWidth={border*.6}/>}
+    {/* 椅子：上（-Y）が背もたれ、下（+Y）が座る人の向き */}
+    {shape==='chair' && <>
+      <Rect x={-w*.42} y={-d*.46} width={w*.84} height={d*.17} cornerRadius={d*.06} fill={stroke} opacity={.55}/>
+      <Rect x={-w*.38} y={-d*.16} width={w*.76} height={d*.51} cornerRadius={w*.1} fill="#ffffff50" stroke={stroke} strokeWidth={border*.6}/>
+    </>}
     {shape==='tv' && <Rect x={-w*.31} y={-d*.14} width={w*.62} height={d*.22} cornerRadius={d*.05} fill="#29374B"/>}
     {(shape==='table'||shape==='desk') && <Rect x={-w*.43} y={-d*.38} width={w*.86} height={d*.76} cornerRadius={d*.11} stroke="#F8FAFC" opacity={.6} strokeWidth={border*.7}/>}
     {shape==='shelf' && <Line points={[0,-d/2,0,d/2]} stroke={stroke} strokeWidth={border}/>}

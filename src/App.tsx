@@ -17,15 +17,20 @@ const Viewer3D = lazy(() => import('./Viewer3D'));
 
 const tutorialSeenKey = 'room-canvas-tutorial-seen';
 
-const guideMessages = {
-  create: '「新規作成」を押して、空の間取りを作りましょう。',
-  resize: '「部屋の内寸」の幅を 4800 mm などに変更し、Enter キーを押すか入力欄の外をタップしてください。',
-  window: '壁を選び、「窓・ドアを追加・編集」で種類を「窓」にして、「開口部を追加」を押してください。',
-  add: '家具を4点置きましょう。配置した家具は間取り上でドラッグして動かせます。',
-  rotate: '選んだ家具の「回転角度」に 45° などを入力し、Enter キーを押すか入力欄の外をタップしてください。',
-  view: '「3D」を押して、置いた家具を確認しましょう。ドラッグやスワイプで視点を回転できます。',
-  done: '配置を3Dで確認したら、家具付きの見学用の部屋を一人称視点で歩いてみましょう。',
-};
+// チュートリアルの手順。title は手順名、steps はその手順ですることを順に並べたもの。
+const guideSteps = {
+  create: {title:'間取りを作る',steps:['「新規作成」を押して、空の部屋を作ります。']},
+  resize: {title:'部屋の広さを変える',steps:['設定パネルの「部屋の内寸」の「幅」に 4800 と入力します。','Enter キーを押すか、入力欄の外をタップして確定します。']},
+  window: {title:'窓を付ける',steps:['「対象の壁」で窓を付ける壁を選びます。図面の壁を押しても選べます。','「窓・ドアを追加・編集」を開き、「種類」を「窓」にします。','「開口部を追加」を押します。']},
+  add: {title:'家具を置く',steps:['家具ライブラリで、矢印の付いた家具を順に押します。','ソファ → ローテーブル → 収納棚 → 椅子 の4点を置きます。','置いた家具は、図面の上でドラッグして動かせます。']},
+  rotate: {title:'家具の向きを変える',steps:['最後に置いた椅子は、テーブルに背を向けています。','設定パネルの「回転角度」に 180 と入力し、Enter キーを押します。','椅子がテーブルの方を向きます。']},
+  view: {title:'3Dで確かめる',steps:['上の「3D」を押します。','ドラッグやスワイプで、見る向きを変えられます。']},
+  done: {title:'完了',steps:['おつかれさまでした。最後に、家具付きの見学用の部屋を人の目線で歩いてみましょう。']},
+} as const;
+type GuideStep = keyof typeof guideSteps;
+const guideOrder: GuideStep[] = ['create','resize','window','add','rotate','view'];
+// 家具を置く手順で、矢印を付ける家具の順番。
+const guideFurniture = ['sofa','coffee','shelf','chair'] as const;
 
 const icons = {sofa:Armchair,table:Table2,chair:Armchair,bed:BedDouble,tv:Tv,shelf:Box,desk:Table2};
 const fmt=(value:number)=>value.toLocaleString('ja-JP');
@@ -81,8 +86,8 @@ export function App() {
   },[ready,screen,projects.length]);
   const [tour,setTour]=useState<Plan|null>(null);
   const tourBounds=tour?planBounds(tour):null;
-  const [guide,setGuide]=useState<keyof typeof guideMessages|null>(null);
-  const guideStatus=useRef<HTMLParagraphElement>(null);
+  const [guide,setGuide]=useState<GuideStep|null>(null);
+  const guideStatus=useRef<HTMLDivElement>(null);
 
   useEffect(()=>{
     if(guide==='create'||guide==='done') guideStatus.current?.focus();
@@ -130,6 +135,12 @@ export function App() {
     target?.scrollIntoView({block:'center',inline:'nearest'});
   },[guide,mobile,wallId,library,inspector,plan.items.length,selected]);
   const item=plan.items.find(entry=>entry.id===selected);
+  // 向きを変える手順は、最後に置いた家具が椅子かどうかと、家具を選んでいるかどうかで案内を変える。
+  const lastPlaced=plan.items.at(-1);
+  const rotatingChair=lastPlaced?.catalogId==='chair';
+  const guideTexts:readonly string[]=!guide?[]:guide!=='rotate'?guideSteps[guide].steps:
+    rotatingChair?(selected===lastPlaced?.id?guideSteps.rotate.steps:['図面で、最後に置いた椅子を押して選びます。',guideSteps.rotate.steps[1]]):
+    [selected?'設定パネルの「回転角度」に 90 と入力し、Enter キーを押します。':'図面で、向きを変えたい家具を押して選びます。','家具が右回りに90°回ります。'];
   const specification=item&&catalog.find(entry=>entry.id===item.catalogId);
   const displayColor=item&&specification?furnitureColor(specification,theme,item.color):item?.color;
   const activeRoom=roomsOf(plan).find(room=>room.id===roomId)??plan.room;
@@ -183,14 +194,31 @@ export function App() {
     if(!original || (original.locked && change.locked===undefined) || Object.entries(change).every(([key,value])=>original[key as keyof Item]===value)) return;
     commit({...plan,items:plan.items.map(entry=>entry.id===id?{...entry,...change}:entry)});
   }
+  // チュートリアルで置く位置。上の壁にソファと収納棚の背を付け、ソファの前にローテーブル、その向こうに椅子を置く。
+  // 椅子は回転0°だとテーブルに背を向けるので、次の手順で180°回してテーブルに向ける。
+  function tutorialPosition(entry:Catalog,index:number):Point {
+    const wall=activeRoom.wallThickness/2+50;
+    const top=room.minY+wall;
+    const x=room.minX+room.width*.4;
+    const candidates=[
+      {x,y:top+entry.depth/2},
+      {x,y:top+1300+entry.depth/2},
+      {x:room.maxX-wall-300-entry.width/2,y:top+entry.depth/2},
+      {x,y:top+2200+entry.depth/2},
+    ];
+    const point=candidates[Math.min(index,candidates.length-1)];
+    // 部屋が狭いときは、部屋からはみ出さない位置に寄せる。
+    const fit=(value:number,min:number,max:number)=>min>max?(min+max)/2:Math.min(max,Math.max(min,value));
+    return {
+      x:Math.round(fit(point.x,room.minX+wall+entry.width/2,room.maxX-wall-entry.width/2)),
+      y:Math.round(fit(point.y,room.minY+wall+entry.depth/2,room.maxY-wall-entry.depth/2)),
+    };
+  }
   function add(entry:Catalog) {
     if(plan.items.length>=500){setMessage('家具は500点まで配置できます。');return;}
     const middle={x:Math.round(room.minX+room.width/2),y:Math.round(room.minY+room.depth/2)};
     const center=pointInside(middle,activeRoom.vertices)?middle:{x:Math.round((activeRoom.vertices[0].x+activeRoom.vertices[1].x)/2),y:Math.round((activeRoom.vertices[0].y+activeRoom.vertices[1].y)/2)};
-    const position=guide==='add'?{
-      x:Math.round(room.minX+room.width*(plan.items.length%2===0?0.25:0.75)),
-      y:Math.round(room.minY+room.depth*(plan.items.length<2?0.25:0.75)),
-    }:center;
+    const position=guide==='add'?tutorialPosition(entry,plan.items.length):center;
     const newItem=furniture(entry,plan.snap?snapPoint(position):position);
     commit({...plan,items:[...plan.items,newItem]});setSelected(newItem.id);setMobile('canvas');
     if(guide==='add'&&plan.items.length+1>=4) setGuide('rotate');
@@ -266,18 +294,25 @@ export function App() {
         <form method="dialog"><button className="soft">{welcomeTutorial?'あとで':'閉じる'}</button></form>
       </div>
       {welcomeTutorial&&<p>初めての方は、チュートリアルから始めましょう。</p>}
-      <p>新しい間取りを作り、部屋の寸法を変更し、窓と家具4点を置きます。家具を回転して3Dで確認したら、家具付きの見学用の部屋を歩けます。矢印が示すボタンを押して進めてください。</p>
+      <p>6つの手順で基本の操作を覚えます。間取りを作り、部屋の広さを変え、窓と家具4点を置きます。椅子の向きを変えて3Dで確かめたら、家具付きの見学用の部屋を歩けます。赤い矢印の付いた場所を押して進めてください。</p>
       <button className="primary" onClick={startTutorial}>チュートリアルを始める</button>
       <details>
         <summary>プライバシー</summary>
         <p>間取りは同じブラウザーのIndexedDBに保存されます。サイトのデータを削除すると保存内容も消えます。編集内容の外部送信やアカウント登録はありません。</p>
       </details>
     </dialog>
-    {guide&&<section className="guide-banner" aria-label="チュートリアル">
-      <p ref={guideStatus} tabIndex={-1} role="status">
-        <strong>{guide==='create'?'1 / 6':guide==='resize'?'2 / 6':guide==='window'?'3 / 6':guide==='add'?'4 / 6':guide==='rotate'?'5 / 6':'6 / 6'}</strong>
-        <span>{guide==='rotate'&&!item?'間取り上で家具を選んでから、設定の「回転角度」を変更してください。':guideMessages[guide]}{guide==='add'&&<>（{plan.items.length} / 4 点）</>}</span>
-      </p>
+    {guide&&<section className="guide-banner" data-view={view} aria-label="チュートリアル">
+      <div ref={guideStatus} tabIndex={-1} role="status" className="guide-body">
+        <div className="guide-head">
+          <span className="guide-count">{guide==='done'?'完了':'手順 '+(guideOrder.indexOf(guide)+1)+' / '+guideOrder.length}</span>
+          <strong>{guideSteps[guide].title}</strong>
+        </div>
+        <ol className="guide-progress" aria-hidden="true">{guideOrder.map((step,index)=>
+          <li key={step} data-state={guide==='done'||index<guideOrder.indexOf(guide)?'done':step===guide?'current':'todo'}/>)}</ol>
+        <ol className="guide-steps">{guideTexts.map(text=><li key={text}>{text}</li>)}</ol>
+        {guide==='add'&&<p className="guide-note">置いた家具 <strong>{Math.min(plan.items.length,4)} / 4 点</strong>{plan.items.length<4&&<>・次は「{getCatalog(guideFurniture[plan.items.length])?.name}」</>}</p>}
+        {guide==='create'&&<p className="guide-note">赤い矢印の付いた場所を押して進めます。</p>}
+      </div>
       <div className="guide-actions">
       {guide==='done'&&<button className="primary" data-guide-target onClick={()=>{
         setTour(createTutorialRoom());
@@ -337,7 +372,7 @@ export function App() {
           <p className="catalog-count" role="status">{matching.length} 件</p>
           <div className="catalog">{matching.map(entry=>{
             const Icon=icons[entry.shape as keyof typeof icons]??Box;
-            return <button className="catalog-card" data-guide-target={guide==='add'&&entry===(matching.find(candidate=>candidate.id===['sofa','coffee','chair','shelf'][plan.items.length])??matching[0])||undefined} key={entry.id} onClick={()=>add(entry)} disabled={view==='3d'}>
+            return <button className="catalog-card" data-guide-target={guide==='add'&&entry===(matching.find(candidate=>candidate.id===guideFurniture[plan.items.length])??matching[0])||undefined} key={entry.id} onClick={()=>add(entry)} disabled={view==='3d'}>
               <span className="catalog-art" style={{backgroundColor:furnitureColor(entry,theme)+'35'}}><Icon size={28} strokeWidth={1.35}/><Plus className="catalog-plus" size={14}/></span>
               <strong>{entry.name}</strong><small>{fmt(entry.width)} × {fmt(entry.depth)}</small>
             </button>;
