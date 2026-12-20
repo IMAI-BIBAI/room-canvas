@@ -5,14 +5,27 @@ import { metres } from './coordinates3d';
 import { makeWalkway, walkStep } from './walk';
 
 export type WalkPad={x:number;y:number};
+// チュートリアル用：前に進んだか（400mm以上）、見回したか（視線を約30°以上動かしたか）。
+export type WalkProgress={moved:boolean;looked:boolean};
 const walkingKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright']);
 
-export function WalkControls({plan,eyeHeight,pad,onBlocked}:{plan:Plan;eyeHeight:number;pad:RefObject<WalkPad>;onBlocked:(blocked:boolean)=>void}){
+export function WalkControls({plan,eyeHeight,pad,onBlocked,onProgress}:{plan:Plan;eyeHeight:number;pad:RefObject<WalkPad>;onBlocked:(blocked:boolean)=>void;onProgress?:(progress:WalkProgress)=>void}){
   const {camera,gl}=useThree();
   const walkway=useMemo(()=>makeWalkway(plan,eyeHeight),[plan,eyeHeight]);
   const position=useRef<Point|null>(null);
   const angles=useRef({yaw:Math.PI,pitch:0});
   const pressed=useRef(new Set<string>());
+  // 歩いた距離（mm）と、視線を動かした量（ラジアン）を数える。結果が変わったときだけ知らせる。
+  const progress=useRef({moved:0,looked:0,sent:''});
+  const reportRef=useRef(onProgress);
+  reportRef.current=onProgress;
+  const report=()=>{
+    const state={moved:progress.current.moved>=400,looked:progress.current.looked>=.5};
+    const key=state.moved+','+state.looked;
+    if(key===progress.current.sent)return;
+    progress.current.sent=key;
+    reportRef.current?.(state);
+  };
   useEffect(()=>{
     if(!position.current||!walkway.free(position.current))position.current=walkway.spawn();
     onBlocked(!position.current);
@@ -29,6 +42,8 @@ export function WalkControls({plan,eyeHeight,pad,onBlocked}:{plan:Plan;eyeHeight
     };
     const move=(event:globalThis.PointerEvent)=>{
       if(!pointer||event.pointerId!==pointer.id)return;
+      progress.current.looked+=(Math.abs(event.clientX-pointer.x)+Math.abs(event.clientY-pointer.y))*.005;
+      report();
       angles.current.yaw-=(event.clientX-pointer.x)*.005;
       angles.current.pitch=Math.max(-1.35,Math.min(1.35,angles.current.pitch-(event.clientY-pointer.y)*.005));
       pointer.x=event.clientX;pointer.y=event.clientY;
@@ -73,10 +88,13 @@ export function WalkControls({plan,eyeHeight,pad,onBlocked}:{plan:Plan;eyeHeight
     const {yaw,pitch}=angles.current;
     if(side||forward) {
       const step=Math.min(.07,elapsed)*1550/Math.max(1,Math.hypot(side,forward));
+      const before=position.current;
       position.current=walkStep(position.current,{
         x:(Math.sin(yaw)*forward-Math.cos(yaw)*side)*step,
         y:(Math.cos(yaw)*forward+Math.sin(yaw)*side)*step
       },walkway.free);
+      progress.current.moved+=Math.hypot(position.current.x-before.x,position.current.y-before.y);
+      report();
     }
     const {x,y}=position.current;
     camera.position.set(metres(x),metres(eyeHeight),metres(y));
@@ -85,7 +103,7 @@ export function WalkControls({plan,eyeHeight,pad,onBlocked}:{plan:Plan;eyeHeight
   return null;
 }
 
-export function Joystick({pad}:{pad:RefObject<WalkPad>}) {
+export function Joystick({pad,guide=false}:{pad:RefObject<WalkPad>;guide?:boolean}) {
   const drag=useRef<number|null>(null);
   const knob=useRef<HTMLSpanElement>(null);
   function move(event:PointerEvent<HTMLDivElement>){
@@ -102,7 +120,7 @@ export function Joystick({pad}:{pad:RefObject<WalkPad>}) {
     if(knob.current)knob.current.style.transform='';
   }
   useEffect(()=>()=>{pad.current={x:0,y:0};},[pad]);
-  return <div className="walk-pad" role="group" aria-label="指を動かして移動"
+  return <div className="walk-pad" data-guide-target={guide||undefined} role="group" aria-label="指を動かして移動"
     onPointerDown={event=>{drag.current=event.pointerId;event.currentTarget.setPointerCapture(event.pointerId);move(event);}}
     onPointerMove={move} onPointerUp={release} onLostPointerCapture={release} onPointerCancel={release}>
     <span ref={knob} aria-hidden="true"/>

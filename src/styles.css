@@ -216,7 +216,7 @@ h1,h2,h3,p{margin:0}
 .guide-head{display:flex;align-items:baseline;gap:10px}
 .guide-count{flex:none;padding:2px 8px;border-radius:999px;background:#bd420b;color:#fff;font-size:12px;font-weight:700}
 .guide-head strong{font-size:17px;line-height:1.3}
-.guide-progress{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:0;padding:0;list-style:none}
+.guide-progress{display:grid;gap:4px;margin:0;padding:0;list-style:none}
 .guide-progress li{height:6px;border-radius:3px;background:#ecd8c4}
 .guide-progress li[data-state=done]{background:#d9894f}
 .guide-progress li[data-state=current]{background:#bd420b}
@@ -248,7 +248,25 @@ h1,h2,h3,p{margin:0}
 @media(min-width:768px){
  .guide-banner[data-screen=editor]{right:auto;left:12px;width:min(330px,calc(100vw - 24px))}
  .guide-banner[data-screen=editor][data-step=add]{left:auto;right:12px}
+ /* 歩く・戻る手順は、左下の操作盤と右下のボタンを隠さないよう、図面の列の左上に出す */
+ .guide-banner[data-screen=editor]:is([data-step=walk],[data-step=back]){top:136px;bottom:auto;left:262px;width:min(330px,calc(100vw - 534px))}
+ .guide-banner[data-screen=editor]:is([data-step=walk],[data-step=back])[data-library=false]{left:12px;width:min(330px,calc(100vw - 284px))}
 }
+@media(min-width:768px) and (max-width:1100px){
+ .guide-banner[data-screen=editor]:is([data-step=walk],[data-step=back]){left:221px;width:min(330px,calc(100vw - 449px))}
+ .guide-banner[data-screen=editor]:is([data-step=walk],[data-step=back])[data-library=false]{left:12px;width:min(330px,calc(100vw - 240px))}
+}
+/* 3Dで歩くときの説明（画面の中央上寄り）。操作盤は矢印を付けても元の位置のまま */
+.walk-pad[data-guide-target]{position:absolute}
+.walk-hint{position:absolute;z-index:3;left:50%;top:auto;bottom:22%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:10px 18px;border:3px solid #ffdf36;border-radius:999px;
+  background:#c60038ee;color:#fff;font-size:17px;font-weight:700;white-space:nowrap;box-shadow:0 6px 20px #0005;pointer-events:none}
+.walk-hint-key{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 6px;border-radius:6px;background:#fff;color:#c60038;font-size:16px;box-shadow:inset 0 -3px 0 #e2c9d0}
+.walk-hint-arrow{font-size:24px;line-height:1;animation:walk-hint-slide 1.2s ease-in-out infinite}
+.walk-hint-arrow:last-child{animation-name:walk-hint-slide-right}
+@keyframes walk-hint-slide{50%{transform:translateX(-6px)}}
+@keyframes walk-hint-slide-right{50%{transform:translateX(6px)}}
+@media(prefers-reduced-motion:reduce){.walk-hint-arrow{animation:none}}
+@media(max-width:767px){.walk-hint{top:14%;bottom:auto;font-size:14px;padding:8px 12px}}
 /* スマートフォン：案内の下に隠れた欄もスクロールで出せるよう、パネルの下に余白を足す */
 @media(max-width:767px){.app[data-guide=on] .panel-scroll{padding-bottom:300px}}
 @media(max-width:767px){.guide-banner{bottom:84px}.guide-banner[data-view="3d"]{bottom:210px}.mobile-tabs [data-guide-target]::after{right:14px}}

@@ -14,6 +14,8 @@ import { importPlan } from './output';
 import { applyTheme, furnitureColor, readTheme, themes } from './theme';
 import { createTutorialRoom } from './tutorialRoom';
 const Viewer3D = lazy(() => import('./Viewer3D'));
+import type { ViewerGuide } from './Viewer3D';
+import type { WalkProgress } from './WalkControls';
 
 const tutorialSeenKey = 'room-canvas-tutorial-seen';
 
@@ -24,11 +26,13 @@ const guideSteps = {
   window: {title:'窓を付ける',steps:['設定パネルの「対象の壁」で、窓を付ける壁を選びます。図面で赤く光っている壁を押しても選べます。','「窓・ドアを追加・編集」を押して開きます。','「種類」を「窓」にします。','「開口部を追加」を押します。']},
   add: {title:'家具を置く',steps:['家具ライブラリで、矢印の付いた家具を順に押します。','ソファ → ローテーブル → 収納棚 → 椅子 の4点を置きます。','置いた家具は、図面の上でドラッグして動かせます。']},
   rotate: {title:'家具の向きを変える',steps:['最後に置いた椅子は、テーブルに背を向けています。','設定パネルの「回転角度」に 180 と入力し、Enter キーを押します。','椅子がテーブルの方を向きます。']},
-  view: {title:'3Dで確かめる',steps:['上の「3D」を押します。','ドラッグやスワイプで、見る向きを変えられます。']},
-  done: {title:'完了',steps:['おつかれさまでした。最後に、家具付きの見学用の部屋を人の目線で歩いてみましょう。']},
+  view: {title:'3Dで確かめる',steps:['上の「3D」を押して、置いた家具を立体で見ます。']},
+  walk: {title:'室内を歩く（人の目線）',steps:['右下の「室内を歩く」を押します。','W キー（または ↑ キー）を押して前に進みます。スマートフォンでは、左下の丸い操作盤を指で上に動かします。','画面をドラッグ（スマートフォンではスワイプ）して、周りを見回します。']},
+  back: {title:'元の画面に戻る',steps:['右下の「俯瞰に戻る」を押して、部屋全体の表示に戻ります。','上の「2D」を押して、編集の画面に戻ります。']},
+  done: {title:'完了',steps:['おつかれさまでした。これでチュートリアルは終わりです。','家具付きの「見学用の部屋」も、同じように歩いてみられます。']},
 } as const;
 type GuideStep = keyof typeof guideSteps;
-const guideOrder: GuideStep[] = ['create','resize','window','add','rotate','view'];
+const guideOrder: GuideStep[] = ['create','resize','window','add','rotate','view','walk','back'];
 // 家具を置く手順で、矢印を付ける家具の順番。
 const guideFurniture = ['sofa','coffee','shelf','chair'] as const;
 
@@ -91,6 +95,13 @@ export function App() {
   const [guideCollapsed,setGuideCollapsed]=useState(false);
   // 「窓を付ける」手順の中の、いまの段階（設定パネルから知らせてもらう）。
   const [windowStage,setWindowStage]=useState(0);
+  // 3Dで歩いているか、前に進んだか・見回したか（3D表示から知らせてもらう）。歩き始めるたびに数え直す。
+  const [walking,setWalking]=useState(false);
+  const [walkProgress,setWalkProgress]=useState<WalkProgress>({moved:false,looked:false});
+  const onWalkChange=useCallback((value:boolean)=>{
+    setWalking(value);
+    if(value)setWalkProgress({moved:false,looked:false});
+  },[]);
   useEffect(()=>setGuideCollapsed(false),[guide]);
   const guideStatus=useRef<HTMLDivElement>(null);
 
@@ -125,6 +136,11 @@ export function App() {
   const [measureId,setMeasureId]=useState('');
   const credits=useRef<HTMLDialogElement>(null);
   const [view,setView]=useState<'2d'|'3d'>('2d');
+  // 歩く手順は、前に進んで見回したら「元の画面に戻る」へ。戻る手順は、2Dに戻ったら完了へ。
+  useEffect(()=>{
+    if(guide==='walk'&&walking&&walkProgress.moved&&walkProgress.looked)setGuide('back');
+    else if(guide==='back'&&view==='2d')setGuide('done');
+  },[guide,walking,walkProgress,view]);
   const [zoom,setZoom]=useState(1);
   const [pan,setPan]=useState<Point>(zero);
   const [fitRevision,setFitRevision]=useState(0);
@@ -143,9 +159,17 @@ export function App() {
   // 向きを変える手順は、最後に置いた家具が椅子かどうかと、家具を選んでいるかどうかで案内を変える。
   const lastPlaced=plan.items.at(-1);
   const rotatingChair=lastPlaced?.catalogId==='chair';
-  const guideTexts:readonly string[]=!guide?[]:guide!=='rotate'?guideSteps[guide].steps:
+  const guideTexts:readonly string[]=!guide?[]:guide==='walk'&&view==='2d'?['上の「3D」を押して、3D表示に戻ります。']:guide!=='rotate'?guideSteps[guide].steps:
     rotatingChair?(selected===lastPlaced?.id?guideSteps.rotate.steps:['図面で、最後に置いた椅子を押して選びます。',guideSteps.rotate.steps[1]]):
     [selected?'設定パネルの「回転角度」に 90 と入力し、Enter キーを押します。':'図面で、向きを変えたい家具を押して選びます。','家具が右回りに90°回ります。'];
+  // 段階のある手順で、それぞれの段階が済んだかどうか。最初の済んでいない段階が「いまここ」。
+  const guideDone:boolean[]|undefined=guide==='window'?[0,1,2,3].map(index=>index<windowStage):
+    guide==='walk'&&view==='3d'?[walking,walking&&walkProgress.moved,walking&&walkProgress.looked]:
+    guide==='back'?[!walking,view==='2d']:undefined;
+  const guideCurrent=guideDone?guideDone.indexOf(false):-1;
+  // 3D表示の中で矢印や説明を出す場所。
+  const viewerGuide:ViewerGuide=guide==='walk'?(!walking?'switch':!walkProgress.moved?'move':!walkProgress.looked?'look':null):
+    guide==='back'&&walking?'switch':null;
   const specification=item&&catalog.find(entry=>entry.id===item.catalogId);
   const displayColor=item&&specification?furnitureColor(specification,theme,item.color):item?.color;
   const activeRoom=roomsOf(plan).find(room=>room.id===roomId)??plan.room;
@@ -303,7 +327,7 @@ export function App() {
         <form method="dialog"><button className="soft">{welcomeTutorial?'あとで':'閉じる'}</button></form>
       </div>
       {welcomeTutorial&&<p>初めての方は、チュートリアルから始めましょう。</p>}
-      <p>6つの手順で基本の操作を覚えます。間取りを作り、部屋の広さを変え、窓と家具4点を置きます。椅子の向きを変えて3Dで確かめたら、家具付きの見学用の部屋を歩けます。赤い矢印の付いた場所を押して進めてください。</p>
+      <p>8つの手順で基本の操作を覚えます。間取りを作り、部屋の広さを変え、窓と家具4点を置き、椅子の向きを変えます。そのあと3Dで確かめ、人の目線で室内を歩いて、元の編集画面に戻ります。赤い矢印の付いた場所を押して進めてください。</p>
       <button className="primary" onClick={startTutorial}>チュートリアルを始める</button>
       <details>
         <summary>プライバシー</summary>
@@ -320,30 +344,25 @@ export function App() {
             title={guideCollapsed?'案内を開く':'案内をたたむ'} aria-label={guideCollapsed?'案内を開く':'案内をたたむ'}
             onClick={()=>setGuideCollapsed(value=>!value)}>{guideCollapsed?<ChevronUp size={16}/>:<ChevronDown size={16}/>}</button>
         </div>
-        <ol className="guide-progress" aria-hidden="true">{guideOrder.map((step,index)=>
+        <ol className="guide-progress" aria-hidden="true" style={{gridTemplateColumns:'repeat('+guideOrder.length+',1fr)'}}>{guideOrder.map((step,index)=>
           <li key={step} data-state={guide==='done'||index<guideOrder.indexOf(guide)?'done':step===guide?'current':'todo'}/>)}</ol>
         <ol className="guide-steps">{guideTexts.map((text,index)=>{
-          const state=guide!=='window'?undefined:index<windowStage?'done':index===windowStage?'current':'todo';
+          const state=!guideDone?undefined:guideDone[index]?'done':index===guideCurrent?'current':'todo';
           return <li key={text} data-state={state}>{text}{state==='current'&&<span className="guide-here">いまここ</span>}</li>;
         })}</ol>
         {guide==='add'&&<p className="guide-note">置いた家具 <strong>{Math.min(plan.items.length,4)} / 4 点</strong>{plan.items.length<4&&<>・次は「{getCatalog(guideFurniture[plan.items.length])?.name}」</>}</p>}
         {guide==='create'&&<p className="guide-note">赤い矢印の付いた場所を押して進めます。</p>}
       </div>
       <div className="guide-actions">
-      {guide==='done'&&<button className="primary" data-guide-target onClick={()=>{
-        setTour(createTutorialRoom());
-        setMobile('canvas');
-        setGuide(null);
-      }}>見学用の部屋を歩く</button>}
-      <button className="soft" onClick={()=>{
-        if(guide==='done'){
-          setView('2d');
+      {guide==='done'?<>
+        <button className="soft" onClick={()=>{
+          setTour(createTutorialRoom());
+          setView('3d');
           setMobile('canvas');
-        }
-        setGuide(null);
-      }}>
-        {guide==='done'?'2Dに戻る':'案内を終了'}
-      </button>
+          setGuide(null);
+        }}>見学用の部屋を歩く</button>
+        <button className="primary" data-guide-target onClick={()=>setGuide(null)}>チュートリアルを終える</button>
+      </>:<button className="soft" onClick={()=>setGuide(null)}>案内を終了</button>}
       </div>
     </section>}
     {screen==='home'?<ProjectHome projects={projects} ready={ready} current={plan} sample={sample} message={message||status}
@@ -399,19 +418,19 @@ export function App() {
         <div className="editor-top">
           <div className="editor-heading">{!library&&<Tool guideTarget={guide==='add'} label="家具パネルを開く" onClick={()=>setLibrary(true)}><ChevronRight size={17}/></Tool>}<h1>間取り</h1></div>
           <div className="view-choice" aria-label="表示切替">
-            <button type="button" aria-pressed={view==='2d'} onClick={()=>{
+            <button type="button" aria-pressed={view==='2d'} data-guide-target={guide==='back'&&!walking&&view==='3d'||undefined} onClick={()=>{
               endTour();
-              if(guide==='done') setGuide(null);
             }}><Square size={13}/> 2D</button>
-            <button type="button" aria-pressed={view==='3d'} data-guide-target={guide==='view'||undefined} onClick={()=>{
+            <button type="button" aria-pressed={view==='3d'} data-guide-target={guide==='view'||guide==='walk'&&view==='2d'||undefined} onClick={()=>{
               setView('3d');
-              if(guide==='view') setGuide('done');
+              if(guide==='view') setGuide('walk');
             }}><Box size={14}/> 3D</button>
           </div>
           <span className="theme-mobile">{themeToggle}</span>
           {!inspector&&<Tool guideTarget={guide==='resize'||guide==='window'||guide==='rotate'} label="設定パネルを開く" onClick={()=>setInspector(true)}><ChevronLeft size={17}/></Tool>}
         </div>
-        <div className="paper">{view==='3d'?<Suspense fallback={<div className="viewer-message" role="status">3Dを読み込み中です。</div>}><Viewer3D key={tour?.id??plan.id} startWalking={!!tour} theme={theme} plan={tour??plan} registerCapture={setCapture}/></Suspense>:<>
+        <div className="paper">{view==='3d'?<Suspense fallback={<div className="viewer-message" role="status">3Dを読み込み中です。</div>}><Viewer3D key={tour?.id??plan.id} startWalking={!!tour} theme={theme} plan={tour??plan} registerCapture={setCapture}
+          guide={tour?null:viewerGuide} onWalkChange={tour?undefined:onWalkChange} onWalkProgress={tour?undefined:setWalkProgress}/></Suspense>:<>
           <EditorCanvas theme={theme} plan={plan} selected={item?.id??null} select={setSelected} move={(id,point)=>changeItem(id,point)} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan} panTool={panTool} fitRevision={fitRevision} warnings={new Set([...overlaps,...wallConflicts])} gap={gap} roomId={activeRoom.id} selectRoom={selectRoom} wallId={wallId} selectWall={id=>{setSelected(null);setWallId(id);}} guideWallId={guideWallId}/>
           <div className="floating tools-left"><Tool label="選択" active={!panTool} onClick={()=>setPanTool(false)}><MousePointer2 size={17}/></Tool><Tool label="キャンバスを移動" active={panTool} onClick={()=>setPanTool(true)}><Hand size={17}/></Tool></div>
           <div className="floating tools-bottom"><Tool label="縮小" onClick={()=>setZoom(Math.max(.3,zoom-.1))}><Minus size={17}/></Tool><span>{Math.round(zoom*100)}%</span><Tool label="拡大" onClick={()=>setZoom(Math.min(3,zoom+.1))}><Plus size={17}/></Tool><Tool label="全体を表示" onClick={resetView}><Maximize size={16}/></Tool></div></>}
@@ -434,7 +453,7 @@ export function App() {
             </select></label>
             {surfaceFields}
             <p className="helper">天井高さ {fmt(activeRoom.ceilingHeight)} mm</p>
-            <button type="button" className="soft" onClick={()=>{setView('2d');setMobile('canvas');if(guide==='done') setGuide(null);}}>2D編集に戻る</button>
+            <button type="button" className="soft" onClick={()=>{setView('2d');setMobile('canvas');}}>2D編集に戻る</button>
           </section> : item ? <div key={item.id}>
             <section><h3>{specification?.name}</h3><div className="fields">{(['width','depth','height'] as const).map((key,index)=>
               <Numeric key={key} disabled={item.locked} label={['幅','奥行','高さ'][index]} value={item[key]} min={1} max={20000} onCommit={value=>changeItem(item.id,{[key]:value})}/>)}</div></section>
@@ -495,7 +514,7 @@ export function App() {
     </main>
     <nav className="mobile-tabs" aria-label="編集パネル">
       <button data-guide-target={guide==='add'&&mobile!=='library'||undefined} aria-pressed={mobile==='library'} onClick={()=>{setLibrary(true);setMobile('library');}}>家具</button>
-      <button data-guide-target={(guide==='view'||guide==='rotate'&&!item)&&mobile!=='canvas'||undefined} aria-pressed={mobile==='canvas'} onClick={()=>setMobile('canvas')}>間取り</button>
+      <button data-guide-target={(guide==='view'||guide==='walk'||guide==='back'||guide==='rotate'&&!item)&&mobile!=='canvas'||undefined} aria-pressed={mobile==='canvas'} onClick={()=>setMobile('canvas')}>間取り</button>
       <button data-guide-target={(guide==='resize'||guide==='window'||guide==='rotate'&&item)&&mobile!=='settings'||undefined} aria-pressed={mobile==='settings'} onClick={()=>{setInspector(true);setMobile('settings');}}>設定</button>
     </nav>
     <dialog ref={credits} className="credits-dialog" aria-labelledby="credits-title">

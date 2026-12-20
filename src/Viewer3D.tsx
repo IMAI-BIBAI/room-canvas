@@ -14,7 +14,7 @@ import { furnitureTransform, metres } from './coordinates3d';
 import { floorSurfaces, qualityOptions, wallSurfaces, type Quality, type WallSurface } from './surfaces';
 import { contactShadowTexture, surfaceTexture } from './surfaceTextures';
 import { RoomLighting } from './RoomLighting';
-import { Joystick, WalkControls, type WalkPad } from './WalkControls';
+import { Joystick, WalkControls, type WalkPad, type WalkProgress } from './WalkControls';
 
 import { canvasBlob } from './output';
 
@@ -293,7 +293,10 @@ function Unavailable3D({reason='device'}:{reason?:'device'|'error'}) {
     <span>上部の「2D」を選ぶと、続けて編集できます。</span></div>;
 }
 
-export default function Viewer3D({plan,registerCapture,theme,startWalking=false}:{plan:Plan;registerCapture:CaptureRegistration;theme:Theme;startWalking?:boolean}) {
+// チュートリアルで示す場所：switch＝「室内を歩く／俯瞰に戻る」ボタン、move＝前に進む、look＝見回す。
+export type ViewerGuide='switch'|'move'|'look'|null;
+export default function Viewer3D({plan,registerCapture,theme,startWalking=false,guide=null,onWalkChange,onWalkProgress}:{plan:Plan;registerCapture:CaptureRegistration;theme:Theme;startWalking?:boolean;
+  guide?:ViewerGuide;onWalkChange?:(walking:boolean)=>void;onWalkProgress?:(progress:WalkProgress)=>void}) {
   const [walls,setWalls]=useState(true);
   const [lost,setLost]=useState(false);
   const [walk,setWalk]=useState(startWalking);
@@ -303,6 +306,9 @@ export default function Viewer3D({plan,registerCapture,theme,startWalking=false}
   const [daylight,setDaylight]=useState(true);
   const [quality,setQuality]=useState<Quality>(()=>window.matchMedia('(min-width: 900px) and (pointer: fine)').matches?'high':'medium');
   const pad=useRef<WalkPad>({x:0,y:0});
+  // 歩いているかどうかをチュートリアルに知らせる（3D表示を閉じたときは「歩いていない」）。
+  useEffect(()=>{onWalkChange?.(walk);},[walk,onWalkChange]);
+  useEffect(()=>()=>onWalkChange?.(false),[onWalkChange]);
   const onBlocked=useCallback((value:boolean)=>setBlocked(value),[]);
   const [request,setRequest]=useState<CameraRequest>({action:'overview',revision:0});
   const camera=(action:CameraAction)=>setRequest(current=>({action,revision:current.revision+1}));
@@ -322,7 +328,7 @@ export default function Viewer3D({plan,registerCapture,theme,startWalking=false}
         <color attach="background" args={[theme.scene]}/>
         {!walk&&quality!=='low'&&<StudioGround plan={plan}/>}
         <RoomLighting plan={plan} quality={quality} light={light} daylight={daylight}/>
-        {walk?<WalkControls plan={plan} eyeHeight={eyeHeight} pad={pad} onBlocked={onBlocked}/>:<CameraControls plan={plan} request={request}/>}
+        {walk?<WalkControls plan={plan} eyeHeight={eyeHeight} pad={pad} onBlocked={onBlocked} onProgress={onWalkProgress}/>:<CameraControls plan={plan} request={request}/>}
         <RoomShell theme={theme} plan={plan} walls={walk||walls} interior={walk} quality={quality}/>
         {quality!=='low'&&<FurnitureContactShadows plan={plan}/>}
         {plan.items.map(item=><Furniture theme={theme} key={item.id} item={item} quality={quality}/>)}
@@ -340,7 +346,9 @@ export default function Viewer3D({plan,registerCapture,theme,startWalking=false}
           onChange={event=>{const value=event.target.valueAsNumber;if(Number.isFinite(value)&&value>=700&&value<=2400)setEyeHeight(value);}}/></label>
       </div>
     </details>
-    {walk&&<><Joystick pad={pad}/><p className="walk-help" role="status">{blocked?'空きスペースに開始位置を設定できません。':
+    {walk&&guide==='move'&&<div className="walk-hint" aria-hidden="true"><span className="walk-hint-key">W</span>キー または <span className="walk-hint-key">↑</span> で前へ進む</div>}
+    {walk&&guide==='look'&&<div className="walk-hint walk-hint-look" aria-hidden="true"><span className="walk-hint-arrow">⟵</span>ドラッグして見回す<span className="walk-hint-arrow">⟶</span></div>}
+    {walk&&<><Joystick pad={pad} guide={guide==='move'}/><p className="walk-help" role="status">{blocked?'空きスペースに開始位置を設定できません。':
       'WASD・方向キーまたは左下の操作盤で移動。画面をドラッグして向きを変えます。'}</p></>}
     <div className="floating viewer-tools">
       {!walk&&<>
@@ -350,7 +358,7 @@ export default function Viewer3D({plan,registerCapture,theme,startWalking=false}
         <button type="button" className="soft" title="初期視点に戻す" onClick={()=>camera('overview')}><RotateCcw size={15}/> 斜め上</button>
         <button type="button" className="soft" aria-pressed={walls} onClick={()=>setWalls(state=>!state)}><Home size={15}/> 壁 {walls?'表示':'非表示'}</button>
       </>}
-      <button type="button" className="soft walk-switch" aria-pressed={walk} onClick={changeWalk}><Footprints size={15}/>{walk?'俯瞰に戻る':'室内を歩く'}</button>
+      <button type="button" className="soft walk-switch" data-guide-target={guide==='switch'||undefined} aria-pressed={walk} onClick={changeWalk}><Footprints size={15}/>{walk?'俯瞰に戻る':'室内を歩く'}</button>
     </div></>}
   </div>;
 }
