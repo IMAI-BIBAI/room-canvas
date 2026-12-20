@@ -6,7 +6,7 @@ import { EditorCanvas } from './EditorCanvas';
 import { categories, getCatalog, materials, type MaterialId } from './catalog';
 import { detectOverlaps, footprint, furnitureGap, overlaps as intersect } from './geometry';
 import { FloorplanPanel } from './FloorplanPanel';
-import { bounds, carryOpenings, floorArea, missingOpenings, pointInside, polygonArea, planBounds, roomOverlap, roomsOf, validPolygon, wallFootprint, wallIntervals, wallsOf, type Room } from './floorplan';
+import { bounds, carryOpenings, floorArea, wallLength, missingOpenings, pointInside, polygonArea, planBounds, roomOverlap, roomsOf, validPolygon, wallFootprint, wallIntervals, wallsOf, type Room } from './floorplan';
 import { floorSurfaces, wallSurfaces, type FloorSurface, type WallSurface } from './surfaces';
 import { ProjectHome } from './ProjectHome';
 import { ExportDialog } from './ExportDialog';
@@ -21,7 +21,7 @@ const tutorialSeenKey = 'room-canvas-tutorial-seen';
 const guideSteps = {
   create: {title:'間取りを作る',steps:['「新規作成」を押して、空の部屋を作ります。']},
   resize: {title:'部屋の広さを変える',steps:['設定パネルの「部屋の内寸」の「幅」に 4800 と入力します。','Enter キーを押すか、入力欄の外をタップして確定します。']},
-  window: {title:'窓を付ける',steps:['「対象の壁」で窓を付ける壁を選びます。図面の壁を押しても選べます。','「窓・ドアを追加・編集」を開き、「種類」を「窓」にします。','「開口部を追加」を押します。']},
+  window: {title:'窓を付ける',steps:['設定パネルの「対象の壁」で、窓を付ける壁を選びます。図面で赤く光っている壁を押しても選べます。','「窓・ドアを追加・編集」を押して開きます。','「種類」を「窓」にします。','「開口部を追加」を押します。']},
   add: {title:'家具を置く',steps:['家具ライブラリで、矢印の付いた家具を順に押します。','ソファ → ローテーブル → 収納棚 → 椅子 の4点を置きます。','置いた家具は、図面の上でドラッグして動かせます。']},
   rotate: {title:'家具の向きを変える',steps:['最後に置いた椅子は、テーブルに背を向けています。','設定パネルの「回転角度」に 180 と入力し、Enter キーを押します。','椅子がテーブルの方を向きます。']},
   view: {title:'3Dで確かめる',steps:['上の「3D」を押します。','ドラッグやスワイプで、見る向きを変えられます。']},
@@ -89,6 +89,8 @@ export function App() {
   const [guide,setGuide]=useState<GuideStep|null>(null);
   // 案内をたたんで手順名だけにする（図面や設定が隠れたとき用）。手順が進むと開き直す。
   const [guideCollapsed,setGuideCollapsed]=useState(false);
+  // 「窓を付ける」手順の中の、いまの段階（設定パネルから知らせてもらう）。
+  const [windowStage,setWindowStage]=useState(0);
   useEffect(()=>setGuideCollapsed(false),[guide]);
   const guideStatus=useRef<HTMLDivElement>(null);
 
@@ -149,6 +151,10 @@ export function App() {
   const activeRoom=roomsOf(plan).find(room=>room.id===roomId)??plan.room;
   const room=bounds(activeRoom.vertices);
   const [roomMessage,setRoomMessage]=useState('');
+  // 「窓を付ける」手順で壁をまだ選んでいないとき、図面で光らせる壁（選んでいる部屋の上の壁のうち、いちばん長いもの）。
+  const guideWallId=guide==='window'&&!wallsOf(plan).some(wall=>wall.id===wallId)?wallsOf(plan)
+    .filter(wall=>!wall.partition&&wall.start.y===room.minY&&wall.end.y===room.minY&&wall.start.x>=room.minX&&wall.end.x<=room.maxX)
+    .sort((a,b)=>wallLength(b)-wallLength(a))[0]?.id:undefined;
   const wallConflicts=useMemo(()=>{
     const walls=wallsOf(plan).flatMap(wall=>wallIntervals(wall,plan.openings??[],true)
       .filter(interval=>!interval.opening).map(interval=>wallFootprint(wall,interval.from,interval.to)));
@@ -316,7 +322,10 @@ export function App() {
         </div>
         <ol className="guide-progress" aria-hidden="true">{guideOrder.map((step,index)=>
           <li key={step} data-state={guide==='done'||index<guideOrder.indexOf(guide)?'done':step===guide?'current':'todo'}/>)}</ol>
-        <ol className="guide-steps">{guideTexts.map(text=><li key={text}>{text}</li>)}</ol>
+        <ol className="guide-steps">{guideTexts.map((text,index)=>{
+          const state=guide!=='window'?undefined:index<windowStage?'done':index===windowStage?'current':'todo';
+          return <li key={text} data-state={state}>{text}{state==='current'&&<span className="guide-here">いまここ</span>}</li>;
+        })}</ol>
         {guide==='add'&&<p className="guide-note">置いた家具 <strong>{Math.min(plan.items.length,4)} / 4 点</strong>{plan.items.length<4&&<>・次は「{getCatalog(guideFurniture[plan.items.length])?.name}」</>}</p>}
         {guide==='create'&&<p className="guide-note">赤い矢印の付いた場所を押して進めます。</p>}
       </div>
@@ -403,7 +412,7 @@ export function App() {
           {!inspector&&<Tool guideTarget={guide==='resize'||guide==='window'||guide==='rotate'} label="設定パネルを開く" onClick={()=>setInspector(true)}><ChevronLeft size={17}/></Tool>}
         </div>
         <div className="paper">{view==='3d'?<Suspense fallback={<div className="viewer-message" role="status">3Dを読み込み中です。</div>}><Viewer3D key={tour?.id??plan.id} startWalking={!!tour} theme={theme} plan={tour??plan} registerCapture={setCapture}/></Suspense>:<>
-          <EditorCanvas theme={theme} plan={plan} selected={item?.id??null} select={setSelected} move={(id,point)=>changeItem(id,point)} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan} panTool={panTool} fitRevision={fitRevision} warnings={new Set([...overlaps,...wallConflicts])} gap={gap} roomId={activeRoom.id} selectRoom={selectRoom} wallId={wallId} selectWall={id=>{setSelected(null);setWallId(id);}}/>
+          <EditorCanvas theme={theme} plan={plan} selected={item?.id??null} select={setSelected} move={(id,point)=>changeItem(id,point)} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan} panTool={panTool} fitRevision={fitRevision} warnings={new Set([...overlaps,...wallConflicts])} gap={gap} roomId={activeRoom.id} selectRoom={selectRoom} wallId={wallId} selectWall={id=>{setSelected(null);setWallId(id);}} guideWallId={guideWallId}/>
           <div className="floating tools-left"><Tool label="選択" active={!panTool} onClick={()=>setPanTool(false)}><MousePointer2 size={17}/></Tool><Tool label="キャンバスを移動" active={panTool} onClick={()=>setPanTool(true)}><Hand size={17}/></Tool></div>
           <div className="floating tools-bottom"><Tool label="縮小" onClick={()=>setZoom(Math.max(.3,zoom-.1))}><Minus size={17}/></Tool><span>{Math.round(zoom*100)}%</span><Tool label="拡大" onClick={()=>setZoom(Math.min(3,zoom+.1))}><Plus size={17}/></Tool><Tool label="全体を表示" onClick={resetView}><Maximize size={16}/></Tool></div></>}
         </div>
@@ -472,7 +481,7 @@ export function App() {
             {roomMessage&&<p role="status" className="overlap-notice">{roomMessage}</p>}
             <section><h3>部屋の素材</h3>{surfaceFields}</section>
             <FloorplanPanel plan={plan} room={activeRoom} selectRoom={selectRoom} commit={commit} wallId={wallId} setWallId={setWallId}
-              guideWindow={guide==='window'} onWindowAdded={()=>{
+              guideWindow={guide==='window'} onGuideStage={setWindowStage} onWindowAdded={()=>{
                 if(guide==='window'){
                   setLibrary(true);
                   setMobile('canvas');

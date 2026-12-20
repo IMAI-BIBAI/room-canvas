@@ -223,6 +223,12 @@ h1,h2,h3,p{margin:0}
 .guide-steps{display:grid;gap:5px;margin:0;padding-left:1.4em;font-size:14px;line-height:1.55}
 .guide-steps li::marker{font-weight:700;color:#bd420b}
 .guide-note{margin:0;font-size:12.5px;color:#6b3a1f}
+/* 段階のある手順：済んだ段階は ✓ と薄い色、いまの段階は太字と「いまここ」 */
+.guide-steps li[data-state=done]{color:#9a7a63;text-decoration:line-through;text-decoration-color:#d9b89c}
+.guide-steps li[data-state=done]::marker{content:'✓  '}
+.guide-steps li[data-state=current]{font-weight:700;color:#381b0d}
+.guide-steps li[data-state=todo]{color:#8a6a55}
+.guide-here{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;background:#df003f;color:#fff;font-size:11.5px;font-weight:700;line-height:1.6;vertical-align:1px;text-decoration:none}
 .guide-note strong{color:#381b0d}
 .guide-banner button{white-space:nowrap;pointer-events:auto}
 .guide-banner button[data-guide-target]{padding-right:30px}

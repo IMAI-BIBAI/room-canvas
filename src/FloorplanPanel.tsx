@@ -6,7 +6,7 @@ const line=(p:Point)=>p.x+', '+p.y;
 const formatted=(value:number)=>value.toLocaleString('ja-JP',{maximumFractionDigits:2});
 const formNumbers=(form:FormData, keys:string[])=>Object.fromEntries(keys.map(key=>[key,Number(form.get(key))]));
 
-export function FloorplanPanel({plan,room,selectRoom,commit,wallId,setWallId,guideWindow=false,onWindowAdded}:{plan:Plan;room:Room;selectRoom:(id:string)=>void;commit:(plan:Plan)=>void;wallId:string;setWallId:(id:string)=>void;guideWindow?:boolean;onWindowAdded?:()=>void}){
+export function FloorplanPanel({plan,room,selectRoom,commit,wallId,setWallId,guideWindow=false,onWindowAdded,onGuideStage}:{plan:Plan;room:Room;selectRoom:(id:string)=>void;commit:(plan:Plan)=>void;wallId:string;setWallId:(id:string)=>void;guideWindow?:boolean;onWindowAdded?:()=>void;onGuideStage?:(stage:number)=>void}){
   const guideOpening=useRef<HTMLDetailsElement>(null);
   const [openingDetails,setOpeningDetails]=useState(false);
   const [openingId,setOpeningId]=useState('');
@@ -19,6 +19,9 @@ export function FloorplanPanel({plan,room,selectRoom,commit,wallId,setWallId,gui
   const openings=(plan.openings??[]).filter(item=>item.wallId===wall?.id);
   const opening=openings.find(item=>item.id===openingId);
   const roomData=bounds(room.vertices);
+  // チュートリアルの「窓を付ける」で、いまどの段階か（0:壁を選ぶ 1:欄を開く 2:種類を窓にする 3:追加を押す）。
+  const guideStage=!wall?0:!openingDetails?1:kind!=='window'?2:3;
+  useEffect(()=>{if(guideWindow)onGuideStage?.(guideStage);},[guideWindow,guideStage,onGuideStage]);
   useEffect(()=>{
     if(guideWindow&&wall&&openingDetails){
       guideOpening.current?.querySelector('[data-guide-target]')?.scrollIntoView({block:'center',inline:'nearest'});

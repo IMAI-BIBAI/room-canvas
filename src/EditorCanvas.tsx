@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Stage, Layer, Group, Rect, Line, Circle, Ellipse, Text } from 'react-konva';
+import { Stage, Layer, Group, Rect, Line, Circle, Ellipse, Arrow, Label, Tag, Text } from 'react-konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { catalog, clampCoordinate, snapPoint, type Item, type Plan, type Point } from './model';
 
@@ -63,10 +63,11 @@ interface CanvasProps {
   roomId:string;selectRoom:(id:string)=>void;wallId:string;selectWall:(id:string)=>void;
   warnings:Set<string>; gap:{from:Point|null;to:Point|null;distance:number}|null;
   zoom:number; setZoom:(zoom:number)=>void; pan:Point; setPan:(p:Point)=>void; panTool:boolean; fitRevision:number;
+  guideWallId?:string;
 }
 const marks=(end:number,step:number)=>Array.from({length:Math.floor(end/step)+1},(_,i)=>i*step);
 const readable=(n:number)=>n.toLocaleString('ja-JP');
-export function EditorCanvas({theme,plan,selected,select,move,zoom,setZoom,pan,setPan,panTool,warnings,gap,roomId,selectRoom,wallId,selectWall,fitRevision}:CanvasProps) {
+export function EditorCanvas({theme,plan,selected,select,move,zoom,setZoom,pan,setPan,panTool,warnings,gap,roomId,selectRoom,wallId,selectWall,fitRevision,guideWallId}:CanvasProps) {
   const ref=useRef<HTMLDivElement>(null);
   const [size,setSize]=useState({width:1,height:1});
   const drag=useRef<{pointer:Point;start:Point}|null>(null);
@@ -177,6 +178,24 @@ export function EditorCanvas({theme,plan,selected,select,move,zoom,setZoom,pan,s
                 strokeWidth={opening?Math.max(2/scale,wall.thickness*.45):Math.max(2/scale,wall.thickness)}/>;
             })}
           </Group>)}
+          {/* チュートリアル：押して選べる壁を赤く光らせ、説明を添える（押すと下の壁が選ばれる） */}
+          {(()=>{
+            const wall=guideWallId?wallsOf(plan).find(item=>item.id===guideWallId):undefined;
+            if(!wall)return null;
+            const mid={x:(wall.start.x+wall.end.x)/2,y:(wall.start.y+wall.end.y)/2};
+            return <Group listening={false}>
+              <Line points={[wall.start.x,wall.start.y,wall.end.x,wall.end.y]} stroke="#df003f" opacity={.75}
+                strokeWidth={Math.max(wall.thickness*1.8,10/scale)} lineCap="round" shadowColor="#ffdf36" shadowBlur={14/scale} shadowOpacity={1}/>
+              {/* 札から壁へ向かう矢印 */}
+              <Arrow points={[mid.x,mid.y+wall.thickness/2+78/scale,mid.x,mid.y+wall.thickness/2+6/scale]}
+                stroke="#df003f" fill="#df003f" strokeWidth={6/scale} pointerLength={18/scale} pointerWidth={22/scale}
+                shadowColor="#ffdf36" shadowBlur={8/scale} shadowOpacity={1}/>
+              <Label x={mid.x} y={mid.y+wall.thickness/2+80/scale}>
+                <Tag fill="#c60038" cornerRadius={6/scale} pointerDirection="up" pointerWidth={14/scale} pointerHeight={8/scale}/>
+                <Text text="この壁を押しても選べます" fontSize={13/scale} padding={7/scale} fill="#ffffff" fontStyle="bold"/>
+              </Label>
+            </Group>;
+          })()}
           <Group x={minX} y={minY} listening={false}>
             <Line points={[0,-ruler,w,-ruler]} stroke={theme.ruler} strokeWidth={1/scale}/>
             {[0,w].map(x=><Line key={x} points={[x,-ruler-5/scale,x,-ruler+6/scale]} stroke={theme.ruler} strokeWidth={1/scale}/>)}
