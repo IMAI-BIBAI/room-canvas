@@ -6,9 +6,34 @@ const line=(p:Point)=>p.x+', '+p.y;
 const formatted=(value:number)=>value.toLocaleString('ja-JP',{maximumFractionDigits:2});
 const formNumbers=(form:FormData, keys:string[])=>Object.fromEntries(keys.map(key=>[key,Number(form.get(key))]));
 
+type Side='right'|'left'|'top'|'bottom';
+const sides:Side[]=['top','left','right','bottom'];
+const sideNames:Record<Side,string>={right:'右',left:'左',top:'上',bottom:'下'};
+
+// 対象の部屋の指定した側に、壁を共有して新しい部屋を置く。ほかの部屋と重なるときは、その向きにずらして空いた場所を探す。
+export function placeRoom(shape:'rectangle'|'l',side:Side,target:{minX:number;minY:number;maxX:number;maxY:number},others:Point[][]):Point[]|null{
+  const [w,h]=shape==='rectangle'?[3600,3000]:[4200,3200];
+  const make=(x:number,y:number)=>shape==='rectangle'?rectangle(x,y,w,h):
+    [{x,y},{x:x+w,y},{x:x+w,y:y+1600},{x:x+2300,y:y+1600},{x:x+2300,y:y+h},{x,y:y+h}];
+  let x=side==='right'?target.maxX:side==='left'?target.minX-w:target.minX;
+  let y=side==='bottom'?target.maxY:side==='top'?target.minY-h:target.minY;
+  for(let i=0;i<=others.length;i++){
+    const points=make(x,y);
+    if(points.some(p=>Math.abs(p.x)>100000||Math.abs(p.y)>100000))return null;
+    const hit=others.find(vertices=>roomOverlap(points,vertices));
+    if(!hit)return points;
+    const box=bounds(hit);
+    if(side==='right')x=box.maxX; else if(side==='left')x=box.minX-w;
+    else if(side==='bottom')y=box.maxY; else y=box.minY-h;
+  }
+  return null;
+}
+
 export function FloorplanPanel({plan,room,selectRoom,commit,wallId,setWallId,guideWindow=false,onWindowAdded,onGuideStage}:{plan:Plan;room:Room;selectRoom:(id:string)=>void;commit:(plan:Plan)=>void;wallId:string;setWallId:(id:string)=>void;guideWindow?:boolean;onWindowAdded?:()=>void;onGuideStage?:(stage:number)=>void}){
   const guideOpening=useRef<HTMLDetailsElement>(null);
   const [openingDetails,setOpeningDetails]=useState(false);
+  // 新しい部屋を、対象の部屋のどちら側に付けるか。
+  const [side,setSide]=useState<Side>('right');
   const [openingId,setOpeningId]=useState('');
   const [kind,setKind]=useState<'door'|'window'>('door');
   const [template,setTemplate]=useState<keyof typeof templates>('1LDK');
@@ -58,12 +83,10 @@ export function FloorplanPanel({plan,room,selectRoom,commit,wallId,setWallId,gui
 
   function addRoom(shape:'rectangle'|'l'){
     if(rooms.length>=20){setMessage('部屋は20室まで追加できます。');return;}
-    const right=Math.max(...rooms.map(other=>bounds(other.vertices).maxX));
-    const y=roomData.minY;
-    const points=shape==='rectangle'?rectangle(right,y,3600,3000):
-      [{x:right,y},{x:right+4200,y},{x:right+4200,y:y+1600},{x:right+2300,y:y+1600},{x:right+2300,y:y+3200},{x:right,y:y+3200}];
+    const points=placeRoom(shape,side,roomData,rooms.map(other=>other.vertices));
+    if(!points){setMessage('この向きには部屋を追加できる場所がありません。別の向きを選んでください。');return;}
     const added:Room={id:newId(),name:'部屋 '+(rooms.length+1),vertices:points,ceilingHeight:2400,wallThickness:100};
-    if(save({...plan,rooms:[...(plan.rooms??[]),added]},'部屋を追加しました。'))selectRoom(added.id);
+    if(save({...plan,rooms:[...(plan.rooms??[]),added]},sideNames[side]+'に部屋を追加しました。'))selectRoom(added.id);
   }
 
   function useTemplate(){
@@ -114,6 +137,10 @@ export function FloorplanPanel({plan,room,selectRoom,commit,wallId,setWallId,gui
         {rooms.map((item,index)=><option key={item.id} value={item.id}>{item.name??'部屋 '+(index+1)}</option>)}
       </select></label>
       <p className="floor-info">{rooms.length}室 · 合計 {formatted(floorArea(plan))} ㎡</p>
+      <div className="side-choice" role="group" aria-label="部屋を追加する位置">
+        <span>追加する位置（{room.name??'対象の部屋'}の）</span>
+        <div>{sides.map(value=><button key={value} type="button" aria-pressed={side===value} onClick={()=>setSide(value)}>{sideNames[value]}</button>)}</div>
+      </div>
       <div className="item-actions"><button className="soft" onClick={()=>addRoom('rectangle')}>長方形を追加</button>
         <button className="soft" onClick={()=>addRoom('l')}>L字型を追加</button></div>
       <details><summary>部屋名・頂点・壁厚を編集</summary>

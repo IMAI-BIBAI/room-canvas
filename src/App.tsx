@@ -17,7 +17,8 @@ const Viewer3D = lazy(() => import('./Viewer3D'));
 import type { ViewerGuide } from './Viewer3D';
 import type { WalkProgress } from './WalkControls';
 
-const tutorialSeenKey = 'room-canvas-tutorial-seen';
+// 「次からは確認しない」を選んだときだけ保存する。保存がなければ、サイトを開くたびに確認する。
+const tutorialAskOffKey = 'room-canvas-tutorial-ask-off';
 
 // チュートリアルの手順。title は手順名、steps はその手順ですることを順に並べたもの。
 const guideSteps = {
@@ -77,17 +78,22 @@ export function App() {
   const help=useRef<HTMLDialogElement>(null);
   const offeredTutorial=useRef(false);
   const [welcomeTutorial,setWelcomeTutorial]=useState(false);
+  const [askOff,setAskOff]=useState(()=>{
+    try { return !!localStorage.getItem(tutorialAskOffKey); } catch { return false; }
+  });
+  const changeAskOff=(value:boolean)=>{
+    setAskOff(value);
+    try { if(value) localStorage.setItem(tutorialAskOffKey,'1'); else localStorage.removeItem(tutorialAskOffKey); } catch { /* このタブの間だけ反映する。 */ }
+  };
+  // サイトを開いてホームが出たら、1回だけチュートリアルを始めるか確認する。
   useEffect(()=>{
     const dialog=help.current;
-    if(!ready||screen!=='home'||projects.length||offeredTutorial.current||!dialog||dialog.open) return;
-    try {
-      if(localStorage.getItem(tutorialSeenKey)) return;
-    } catch { /* The introduction can still open in this session. */ }
+    if(!ready||screen!=='home'||offeredTutorial.current||!dialog||dialog.open) return;
     offeredTutorial.current=true;
+    if(askOff) return;
     setWelcomeTutorial(true);
     dialog.showModal();
-    try { localStorage.setItem(tutorialSeenKey,'1'); } catch { /* Keep the in-memory guard. */ }
-  },[ready,screen,projects.length]);
+  },[ready,screen,askOff]);
   const [tour,setTour]=useState<Plan|null>(null);
   const tourBounds=tour?planBounds(tour):null;
   const [guide,setGuide]=useState<GuideStep|null>(null);
@@ -326,12 +332,21 @@ export function App() {
     }}/>
     <dialog className="credits-dialog tutorial-dialog" ref={help} aria-labelledby="help-title" onClose={()=>setWelcomeTutorial(false)}>
       <div className="tutorial-header">
-        <h2 id="help-title">チュートリアル</h2>
-        <form method="dialog"><button className="soft">{welcomeTutorial?'あとで':'閉じる'}</button></form>
+        <h2 id="help-title">{welcomeTutorial?'チュートリアルを始めますか？':'チュートリアル'}</h2>
+        {!welcomeTutorial&&<form method="dialog"><button className="soft">閉じる</button></form>}
       </div>
-      {welcomeTutorial&&<p>初めての方は、チュートリアルから始めましょう。</p>}
+      {welcomeTutorial&&<p>初めての方や、操作を確かめたい方におすすめです。あとからでも、上の「？」ボタンから始められます。</p>}
       <p>8つの手順で基本の操作を覚えます。間取りを作り、部屋の広さを変え、窓と家具4点を置き、椅子の向きを変えます。そのあと3Dで確かめ、人の目線で室内を歩いて、元の編集画面に戻ります。赤い矢印の付いた場所を押して進めてください。</p>
-      <button className="primary" onClick={startTutorial}>チュートリアルを始める</button>
+      {welcomeTutorial?<>
+        <div className="tutorial-actions">
+          <button className="primary" onClick={startTutorial}>はい、始める</button>
+          <form method="dialog"><button className="soft">いいえ、始めない</button></form>
+        </div>
+        <label className="tutorial-ask-off"><input type="checkbox" checked={askOff} onChange={event=>changeAskOff(event.currentTarget.checked)}/>次からは確認しない</label>
+      </>:<>
+        <button className="primary" onClick={startTutorial}>チュートリアルを始める</button>
+        <label className="tutorial-ask-off"><input type="checkbox" checked={!askOff} onChange={event=>changeAskOff(!event.currentTarget.checked)}/>サイトを開いたときに、チュートリアルを始めるか確認する</label>
+      </>}
       <details>
         <summary>プライバシー</summary>
         <p>間取りは同じブラウザーのIndexedDBに保存されます。サイトのデータを削除すると保存内容も消えます。編集内容の外部送信やアカウント登録はありません。</p>

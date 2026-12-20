@@ -131,6 +131,11 @@ h1,h2,h3,p{margin:0}
 .floor-form{display:grid;gap:6px;margin-top:8px}.floor-form label{display:grid;gap:3px;font-size:11px;font-weight:650}
 .floor-form input,.floor-form select,.floor-form textarea{width:100%;min-width:0;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);padding:4px 6px;min-height:31px;font:inherit}
 .floor-form textarea{resize:vertical;font-family:monospace}
+.side-choice{display:grid;gap:5px;margin:8px 0}
+.side-choice span{font-size:12px;color:var(--muted)}
+.side-choice div{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;padding:3px;border:1px solid var(--border);border-radius:8px;background:var(--paper)}
+.side-choice button{padding:5px 0;border-radius:5px;font-size:12px}
+.side-choice button[aria-pressed=true]{background:var(--pale);color:var(--ink);font-weight:750}
 .floorplan-panel .item-actions{flex-wrap:wrap}.floorplan-panel .soft{font-size:11px;padding-inline:6px}
 .floor-info{color:var(--muted);margin:6px 0;font-size:11px;overflow-wrap:anywhere}
 @media(max-width:767px){.floor-form input,.floor-form select,.floor-form textarea{font-size:16px}}
@@ -208,6 +213,9 @@ h1,h2,h3,p{margin:0}
 .tutorial-header{justify-content:space-between;margin-bottom:12px}
 .tutorial-header h2,.tutorial-dialog form{margin:0}
 .tutorial-dialog p{line-height:1.7}
+.tutorial-actions{flex-wrap:wrap;margin-top:4px}
+.tutorial-ask-off{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:13px;color:var(--muted);cursor:pointer}
+.tutorial-ask-off input{width:16px;height:16px;margin:0}
 .tutorial-dialog details{margin-top:14px}
 .tutorial-dialog summary{cursor:pointer;color:var(--muted);font-size:13px}
 /* チュートリアルの案内：手順名・進み具合・することの番号付きリスト */

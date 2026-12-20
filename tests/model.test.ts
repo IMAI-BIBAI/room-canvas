@@ -213,3 +213,21 @@ describe('検査・表示範囲・壁材の修正',()=>{
     }
   });
 });
+
+import { placeRoom } from '../src/FloorplanPanel';
+describe('部屋を追加する位置',()=>{
+  const target={minX:0,minY:0,maxX:4800,maxY:3600};
+  const base=rectangle(0,0,4800,3600);
+  it('選んだ向きに、壁を共有して置く',()=>{
+    expect(placeRoom('rectangle','right',target,[base])![0]).toEqual({x:4800,y:0});
+    expect(placeRoom('rectangle','left',target,[base])![0]).toEqual({x:-3600,y:0});
+    expect(placeRoom('rectangle','top',target,[base])![0]).toEqual({x:0,y:-3000});
+    expect(placeRoom('rectangle','bottom',target,[base])![0]).toEqual({x:0,y:3600});
+  });
+  it('その場所に部屋があれば、同じ向きにずらして重ならないように置く',()=>{
+    const right=rectangle(4800,0,3000,3000);
+    const points=placeRoom('l','right',target,[base,right])!;
+    expect(points[0]).toEqual({x:7800,y:0});
+    expect([base,right].some(other=>roomOverlap(points,other))).toBe(false);
+  });
+});
