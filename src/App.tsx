@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Armchair, BedDouble, CircleAlert, CircleHelp, Info, Pencil, Lock, Unlock, Box, Check, ChevronLeft, ChevronRight, Copy, Database, Grid3X3, Hand, Layers3, Magnet, Maximize, Minus, MousePointer2, Moon, Sun, Plus, Redo2, Ruler, Save, Square, Table2, Trash2, Tv, Undo2 } from 'lucide-react';
+import { Armchair, BedDouble, CircleAlert, CircleHelp, Info, Pencil, Lock, Unlock, Box, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Database, Grid3X3, Hand, Layers3, Magnet, Maximize, Minus, MousePointer2, Moon, Sun, Plus, Redo2, Ruler, Save, Square, Table2, Trash2, Tv, Undo2 } from 'lucide-react';
 import { catalog, clampCoordinate, furniture, gridInterval, itemLimit, newId, newPlan, rotation, snapPoint, type Catalog, type Item, type Plan, type Point } from './model';
 import { usePlan } from './store';
 import { EditorCanvas } from './EditorCanvas';
@@ -87,6 +87,9 @@ export function App() {
   const [tour,setTour]=useState<Plan|null>(null);
   const tourBounds=tour?planBounds(tour):null;
   const [guide,setGuide]=useState<GuideStep|null>(null);
+  // 案内をたたんで手順名だけにする（図面や設定が隠れたとき用）。手順が進むと開き直す。
+  const [guideCollapsed,setGuideCollapsed]=useState(false);
+  useEffect(()=>setGuideCollapsed(false),[guide]);
   const guideStatus=useRef<HTMLDivElement>(null);
 
   useEffect(()=>{
@@ -301,11 +304,15 @@ export function App() {
         <p>間取りは同じブラウザーのIndexedDBに保存されます。サイトのデータを削除すると保存内容も消えます。編集内容の外部送信やアカウント登録はありません。</p>
       </details>
     </dialog>
-    {guide&&<section className="guide-banner" data-view={view} aria-label="チュートリアル">
+    {guide&&<section className="guide-banner" data-view={view} data-screen={screen} data-library={library} data-inspector={inspector}
+      data-step={guide} data-collapsed={guideCollapsed} aria-label="チュートリアル">
       <div ref={guideStatus} tabIndex={-1} role="status" className="guide-body">
         <div className="guide-head">
           <span className="guide-count">{guide==='done'?'完了':'手順 '+(guideOrder.indexOf(guide)+1)+' / '+guideOrder.length}</span>
           <strong>{guideSteps[guide].title}</strong>
+          <button type="button" className="guide-toggle" aria-expanded={!guideCollapsed}
+            title={guideCollapsed?'案内を開く':'案内をたたむ'} aria-label={guideCollapsed?'案内を開く':'案内をたたむ'}
+            onClick={()=>setGuideCollapsed(value=>!value)}>{guideCollapsed?<ChevronUp size={16}/>:<ChevronDown size={16}/>}</button>
         </div>
         <ol className="guide-progress" aria-hidden="true">{guideOrder.map((step,index)=>
           <li key={step} data-state={guide==='done'||index<guideOrder.indexOf(guide)?'done':step===guide?'current':'todo'}/>)}</ol>
@@ -345,7 +352,7 @@ export function App() {
       onImport={()=>importer.current?.click()} onHelp={()=>help.current?.showModal()}
       onDuplicate={async source=>{const copy=await duplicateProject(source);setMessage(copy?'間取りを複製しました。':'複製できませんでした。');}}
       onDelete={async record=>{if(confirm('「'+record.plan.name+'」を削除しますか？'))setMessage(await deleteProject(record.id)?'間取りを削除しました。':'削除できませんでした。');}}/>:
-    <div className="app">
+    <div className="app" data-guide={guide?'on':undefined}>
     <header className="topbar">
       <a href="./" className="brand" onClick={event=>{event.preventDefault();setMessage('');setTour(null);setGuide(null);setScreen('home');}}><span className="brand-icon"><Layers3 size={20}/></span><span>Room Canvas<small>間取りエディター</small></span></a>
       <button className="project-title rename-trigger" title="間取り名を変更" aria-label="間取り名を変更" onClick={()=>{setNameDraft(plan.name);rename.current?.showModal();}}>

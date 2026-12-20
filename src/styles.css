@@ -232,7 +232,19 @@ h1,h2,h3,p{margin:0}
 @keyframes guide-pulse{50%{box-shadow:0 0 0 5px #ffdf36,0 0 16px 10px #ff174f80}}
 @media(prefers-reduced-motion:reduce){[data-guide-target]{animation:none}}
 /* 3Dでは家具ライブラリが使えないので、右下の操作ボタンと設定を隠さないよう左下に出す */
-.guide-banner[data-view="3d"]{left:12px;right:auto}
+.guide-head strong{flex:1}
+.guide-toggle{flex:none;display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid #e3c4a6;border-radius:8px;background:#fff;color:#6b3a1f;cursor:pointer}
+/* たたんだときは手順名だけ（完了の手順はボタンを残す） */
+.guide-banner[data-collapsed=true] .guide-progress,.guide-banner[data-collapsed=true] .guide-steps,.guide-banner[data-collapsed=true] .guide-note{display:none}
+.guide-banner[data-collapsed=true]:not(:has(.primary)) .guide-actions{display:none}
+/* パソコン：編集画面では、その手順で使わない側のパネルの上に出し、図面と操作する欄を隠さない。
+   家具を置く手順は家具ライブラリを使うので右下（設定パネルの上）、それ以外は左下（家具ライブラリの上）。 */
+@media(min-width:768px){
+ .guide-banner[data-screen=editor]{right:auto;left:12px;width:min(330px,calc(100vw - 24px))}
+ .guide-banner[data-screen=editor][data-step=add]{left:auto;right:12px}
+}
+/* スマートフォン：案内の下に隠れた欄もスクロールで出せるよう、パネルの下に余白を足す */
+@media(max-width:767px){.app[data-guide=on] .panel-scroll{padding-bottom:300px}}
 @media(max-width:767px){.guide-banner{bottom:84px}.guide-banner[data-view="3d"]{bottom:210px}.mobile-tabs [data-guide-target]::after{right:14px}}
 
 :root[data-theme=dark]{color-scheme:dark}
